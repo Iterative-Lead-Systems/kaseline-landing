@@ -13,6 +13,9 @@ const SECTORS = [
   'Other',
 ];
 
+// Set in the Vercel project settings. Points at the admin API's demo endpoint.
+const DEMO_API_URL = process.env.NEXT_PUBLIC_DEMO_API_URL ?? '';
+
 const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 
 type Status = 'idle' | 'sending' | 'done' | 'error';
@@ -30,17 +33,33 @@ export default function DemoForm() {
     if (!name.trim()) return setError('Please enter your full name.');
     if (!EMAIL_RE.test(email.trim())) return setError('Please enter a valid work email.');
     if (!org.trim()) return setError('Please enter your organisation.');
+    if (!DEMO_API_URL) return setError('Demo booking is not configured yet. Please email hello@kaseline.com.');
 
     setError(null);
     setStatus('sending');
     try {
-      // Lead capture endpoint is wired in a later step; until then the
-      // submission is accepted locally so the page can be reviewed.
-      await new Promise((resolve) => setTimeout(resolve, 300));
+      const res = await fetch(DEMO_API_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: name.trim(),
+          email: email.trim(),
+          organisation: org.trim(),
+          sector: sector || null,
+        }),
+      });
+      if (res.status === 429) {
+        setStatus('error');
+        return setError('Too many requests from this network. Please try again later.');
+      }
+      if (!res.ok) {
+        setStatus('error');
+        return setError('We could not send your request. Please check the details and try again.');
+      }
       setStatus('done');
     } catch {
       setStatus('error');
-      setError('Something went wrong. Please try again.');
+      setError('Network error. Please try again, or email hello@kaseline.com.');
     }
   }
 
